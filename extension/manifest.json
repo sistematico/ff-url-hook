@@ -1,0 +1,25 @@
+{
+  "manifest_version": 2,
+  "name": "ff-url-hook",
+  "version": "1.1.0",
+  "description": "Detecta URLs do YouTube, Pornhub, XVideos e XHamster e envia para video-down via native messaging",
+
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "ff-url-hook@sistematico",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  },
+
+  "permissions": [
+    "tabs",
+    "nativeMessaging"
+  ],
+
+  "background": {
+    "scripts": ["background.js"]
+  }
+}

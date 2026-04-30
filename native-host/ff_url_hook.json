@@ -1,0 +1,7 @@
+{
+  "name": "ff_url_hook",
+  "description": "Recebe URLs do Firefox e dispara url-detector.sh",
+  "path": "PLACEHOLDER",
+  "type": "stdio",
+  "allowed_extensions": ["ff-url-hook@local"]
+}

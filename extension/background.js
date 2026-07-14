@@ -1,55 +1,93 @@
 /**
- * ff-url-hook — background.js
+ * tab-exporter — background.js
  *
- * Escuta mudanças de URL nas abas ativas e envia para o native host,
- * que repassa para url-detector.sh → video-down.
+ * Duas funções independentes, controladas pelo popup (browser.storage.local):
  *
- * Só envia mensagem quando a URL realmente muda (evita spam em reloads
- * ou mudanças de foco sem troca de URL).
+ *   autoCopy     → copia a URL da aba atual para a área de transferência
+ *                  (em navegação E ao trocar de aba)
+ *   autoDownload → envia a URL ao native host (tab_exporter.py →
+ *                  url-detector.sh → video-down.sh)
+ *                  SOMENTE em navegação real (tabs.onUpdated com URL nova).
+ *                  Trocar de aba, ou sair e voltar para a mesma aba,
+ *                  NUNCA dispara download.
  */
 
-const HOST = "ff_url_hook";
+const HOST = "tab_exporter";
 
-// Guarda a última URL enviada por aba para evitar duplicatas
-const lastSent = new Map();
+const DEFAULTS = {
+  autoCopy: true,
+  autoDownload: true,
+};
 
-function sendUrl(tabId, url) {
-  // Ignora URLs internas do browser
-  if (!url || url.startsWith("about:") || url.startsWith("moz-extension:")) {
-    return;
-  }
+let settings = { ...DEFAULTS };
 
-  // Ignora se a URL não mudou desde o último envio nessa aba
-  if (lastSent.get(tabId) === url) {
-    return;
-  }
+// Carrega configurações salvas e acompanha mudanças feitas pelo popup
+browser.storage.local.get(DEFAULTS).then((stored) => {
+  settings = stored;
+});
 
-  lastSent.set(tabId, url);
-
-  browser.runtime.sendNativeMessage(HOST, { url }).catch((err) => {
-    console.error("[ff-url-hook] native message error:", err);
-  });
-}
-
-// Disparado quando a URL da aba muda (navegação, redirect, etc.)
-browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  // Só processa quando a URL foi atualizada e a aba está ativa
-  if (changeInfo.url && tab.active) {
-    sendUrl(tabId, changeInfo.url);
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+  for (const [key, { newValue }] of Object.entries(changes)) {
+    settings[key] = newValue;
   }
 });
 
-// Disparado quando o usuário troca de aba
+// Ignora URLs internas do browser
+function isWebUrl(url) {
+  return url && !url.startsWith("about:") && !url.startsWith("moz-extension:");
+}
+
+// Última URL copiada (evita reescrever o clipboard ao voltar para a mesma aba)
+let lastCopied = null;
+
+function copyUrl(url) {
+  if (!settings.autoCopy || !isWebUrl(url) || lastCopied === url) {
+    return;
+  }
+  lastCopied = url;
+  navigator.clipboard.writeText(url).catch((err) => {
+    console.error("[tab-exporter] clipboard error:", err);
+  });
+}
+
+// Última URL enviada para download, por aba (evita duplicatas em
+// redirects/eventos repetidos do mesmo carregamento)
+const lastDownloaded = new Map();
+
+function downloadUrl(tabId, url) {
+  if (!settings.autoDownload || !isWebUrl(url)) {
+    return;
+  }
+  if (lastDownloaded.get(tabId) === url) {
+    return;
+  }
+  lastDownloaded.set(tabId, url);
+
+  browser.runtime.sendNativeMessage(HOST, { url }).catch((err) => {
+    console.error("[tab-exporter] native message error:", err);
+  });
+}
+
+// Navegação real na aba ativa: copia e baixa
+browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if (changeInfo.url && tab.active) {
+    copyUrl(changeInfo.url);
+    downloadUrl(tabId, changeInfo.url);
+  }
+});
+
+// Troca de aba: só copia a URL — download nunca dispara aqui
 browser.tabs.onActivated.addListener(async ({ tabId }) => {
   try {
     const tab = await browser.tabs.get(tabId);
     if (tab.url) {
-      sendUrl(tabId, tab.url);
+      copyUrl(tab.url);
     }
   } catch (_) {}
 });
 
 // Limpa entradas antigas quando a aba é fechada
 browser.tabs.onRemoved.addListener((tabId) => {
-  lastSent.delete(tabId);
+  lastDownloaded.delete(tabId);
 });

@@ -1,7 +1,7 @@
 {
-  "name": "ff_url_hook",
+  "name": "tab_exporter",
   "description": "Recebe URLs do Firefox e dispara url-detector.sh",
   "path": "PLACEHOLDER",
   "type": "stdio",
-  "allowed_extensions": ["ff-url-hook@local"]
+  "allowed_extensions": ["tab-exporter@sistematico"]
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install.sh — Instala o ff-url-hook native messaging host e assina a extensão
+# install.sh — Instala o tab-exporter native messaging host e assina a extensão
 
 set -e
 
@@ -22,23 +22,27 @@ err()  { echo -e "${RED}✗${NC} $*"; exit 1; }
 # ─── 1. Native host ───────────────────────────────────────────────────────────
 info "Instalando native host..."
 
-install -Dm755 "$SCRIPT_DIR/ff_url_hook.py"  "$BIN_DIR/ff_url_hook.py"
+install -Dm755 "$SCRIPT_DIR/tab_exporter.py"  "$BIN_DIR/tab_exporter.py"
 install -Dm755 "$SCRIPT_DIR/url-detector.sh" "$BIN_DIR/url-detector.sh"
 
 mkdir -p "$MANIFEST_DIR"
-sed "s|PLACEHOLDER|$BIN_DIR/ff_url_hook.py|" \
-    "$SCRIPT_DIR/ff_url_hook.json" > "$MANIFEST_DIR/ff_url_hook.json"
+sed "s|PLACEHOLDER|$BIN_DIR/tab_exporter.py|" \
+    "$SCRIPT_DIR/tab_exporter.json" > "$MANIFEST_DIR/tab_exporter.json"
 
-ok "Native host:  $BIN_DIR/ff_url_hook.py"
-ok "Manifest:     $MANIFEST_DIR/ff_url_hook.json"
+# Remove restos da versão antiga (ff-url-hook)
+rm -f "$MANIFEST_DIR/ff_url_hook.json" "$BIN_DIR/ff_url_hook.py"
+
+ok "Native host:  $BIN_DIR/tab_exporter.py"
+ok "Manifest:     $MANIFEST_DIR/tab_exporter.json"
 ok "Detector:     $BIN_DIR/url-detector.sh"
 
-# ─── 2. Verifica video-down ───────────────────────────────────────────────────
-if [ ! -x "$BIN_DIR/video-down" ]; then
-    echo ""
-    echo -e "${YELLOW}⚠ video-down não encontrado em $BIN_DIR/video-down${NC}"
-    echo "  Copie o script manualmente:"
-    echo "    install -Dm755 /caminho/do/video-down $BIN_DIR/video-down"
+# ─── 2. Instala video-down.sh ─────────────────────────────────────────────────
+# Não sobrescreve se já existir (ex: symlink gerenciado pelos dotfiles)
+if [ -e "$BIN_DIR/video-down.sh" ] || [ -L "$BIN_DIR/video-down.sh" ]; then
+    info "video-down.sh já existe em $BIN_DIR — mantido como está"
+else
+    install -Dm755 "$SCRIPT_DIR/video-down.sh" "$BIN_DIR/video-down.sh"
+    ok "video-down:   $BIN_DIR/video-down.sh"
 fi
 
 # ─── 3. Assinatura e instalação da extensão ───────────────────────────────────

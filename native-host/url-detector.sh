@@ -4,14 +4,14 @@
 # url-detector.sh — Detecta URLs do Firefox e envia pro video-down
 #
 # Faz parte do pipeline:
-#   Firefox (tabs.onUpdated) → native host → url-detector.sh → video-down
+#   Firefox (tabs.onUpdated) → native host → url-detector.sh → video-down.sh
 #
 # Instalação do native host:
-#   Ver ff-url-hook/native-host/install.sh
+#   Ver tab-exporter/native-host/install.sh
 #
 ################################################################################
 
-VIDEO_DOWN="${HOME}/.local/bin/video-down"
+VIDEO_DOWN="${HOME}/.local/bin/video-down.sh"
 LOG_FILE="${HOME}/.vdown/logs/url-detector.log"
 
 mkdir -p "$(dirname "$LOG_FILE")"
@@ -25,7 +25,7 @@ is_youtube_video() {
     local url="$1"
 
     # youtube.com/watch?v=XXXXXXXXXXX
-    [[ "$url" =~ youtube\.com/watch.*[?&]v=[a-zA-Z0-9_-]{11} ]] && return 0
+    [[ "$url" =~ youtube\.com/watch.*[?\&]v=[a-zA-Z0-9_-]{11} ]] && return 0
 
     # youtu.be/XXXXXXXXXXX  (short link)
     [[ "$url" =~ youtu\.be/[a-zA-Z0-9_-]{11}([/?]|$) ]] && return 0
@@ -51,7 +51,7 @@ is_youtube_excluded() {
 
     # Playlists (sem vídeo específico)
     if [[ "$url" =~ youtube\.com/playlist ]]; then
-        [[ ! "$url" =~ [?&]v= ]] && return 0
+        [[ ! "$url" =~ [?\&]v= ]] && return 0
     fi
 
     # Página inicial / pesquisa / conta
@@ -69,7 +69,7 @@ is_pornhub_video() {
     local url="$1"
 
     # pornhub.com/view_video.php?viewkey=XXXXX
-    [[ "$url" =~ pornhub\.com/view_video\.php.*[?&]viewkey=[a-zA-Z0-9]+ ]] && return 0
+    [[ "$url" =~ pornhub\.com/view_video\.php.*[?\&]viewkey=[a-zA-Z0-9]+ ]] && return 0
 
     return 1
 }

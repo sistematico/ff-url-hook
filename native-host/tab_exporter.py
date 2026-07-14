@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-ff-url-hook — Native Messaging Host
+tab-exporter — Native Messaging Host
 
 Recebe mensagens JSON do Firefox via stdin (protocolo Native Messaging),
 extrai a URL e chama url-detector.sh.

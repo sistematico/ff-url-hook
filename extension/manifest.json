@@ -1,12 +1,17 @@
 {
   "manifest_version": 2,
-  "name": "ff-url-hook",
-  "version": "1.1.0",
-  "description": "Detecta URLs do YouTube, Pornhub, XVideos e XHamster e envia para video-down via native messaging",
+  "name": "tab-exporter",
+  "version": "2.0.0",
+  "description": "Copia a URL da aba atual para a área de transferência e envia vídeos suportados (YouTube, Pornhub, XVideos, XHamster) para o video-down via native messaging",
+
+  "icons": {
+    "48": "icons/download.svg",
+    "96": "icons/download.svg"
+  },
 
   "browser_specific_settings": {
     "gecko": {
-      "id": "ff-url-hook@sistematico",
+      "id": "tab-exporter@sistematico",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": ["none"]
@@ -16,10 +21,18 @@
 
   "permissions": [
     "tabs",
-    "nativeMessaging"
+    "nativeMessaging",
+    "clipboardWrite",
+    "storage"
   ],
 
   "background": {
     "scripts": ["background.js"]
+  },
+
+  "browser_action": {
+    "default_title": "tab-exporter",
+    "default_icon": "icons/download.svg",
+    "default_popup": "popup.html"
   }
 }

@@ -1,26 +1,41 @@
-# ff-url-hook
+# tab-exporter
 
-# ff-url-hook
+Extensão para Firefox que **copia a URL da aba atual para a área de transferência** e, opcionalmente, **envia vídeos suportados** (YouTube, Pornhub, XVideos, XHamster) para o [video-down](native-host/video-down.sh) via [Native Messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging) — tudo automático, sem nenhum clique.
 
-Extensão para Firefox que detecta URLs do YouTube, Pornhub, XVideos e XHamster automaticamente (ao navegar ou trocar de aba) e as envia para um script local via [Native Messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging), sem nenhum clique.
-
-Desenvolvida para integrar com o [video-down](https://github.com/sistematico/video-down), mas pode ser adaptada para qualquer script externo.
+> Anteriormente chamada **ff-url-hook**.
 
 ---
 
 ## Como funciona
 
 ```
-Firefox (tabs.onUpdated / onActivated)
-    └─→ background.js
-            └─→ Native Messaging Host (ff_url_hook.py)
-                    └─→ url-detector.sh   ← checa critérios
-                            └─→ video-down <url>
+Firefox
+ ├─ navegação real (tabs.onUpdated) ──→ copia URL + envia p/ download
+ └─ troca de aba (tabs.onActivated) ──→ copia URL (NUNCA baixa)
+         └─→ background.js
+                 └─→ Native Messaging Host (tab_exporter.py)
+                         └─→ url-detector.sh   ← checa critérios
+                                 └─→ video-down.sh <url>
 ```
 
-O `background.js` escuta mudanças de URL nas abas ativas. Quando uma URL nova é detectada, ela é enviada ao native host via protocolo Native Messaging (stdin/stdout com prefixo de 4 bytes). O `url-detector.sh` filtra vídeos individuais dos sites suportados e repassa para o `video-down`.
+Regras que evitam downloads duplicados e overhead:
 
-### Padrões de URL detectados
+- **Trocar de aba não dispara download** — só copia a URL. Download só acontece em navegação real (URL nova carregada na aba ativa).
+- **Sair e voltar para a mesma aba não refaz nada** — a extensão guarda a última URL copiada e a última URL enviada por aba, e ignora repetições.
+- O `video-down.sh` ainda tem sua própria deduplicação por hash como segunda camada.
+
+## Menu da extensão (popup)
+
+Clique no ícone da extensão na barra do Firefox para abrir o popup com duas opções:
+
+| Opção                             | Efeito                                              |
+| --------------------------------- | --------------------------------------------------- |
+| **Copiar URL automaticamente**    | Liga/desliga a cópia da URL para o clipboard        |
+| **Baixar vídeos automaticamente** | Liga/desliga o envio para o video-down              |
+
+Assim você pode desativar tudo, ou desativar só o download mantendo a cópia automática da URL. As opções são salvas em `browser.storage.local` e aplicadas imediatamente.
+
+### Padrões de URL detectados (download)
 
 | Site       | Formato                              | Exemplo                                          |
 | ---------- | ------------------------------------ | ------------------------------------------------ |
@@ -43,14 +58,19 @@ O `background.js` escuta mudanças de URL nas abas ativas. Quando uma URL nova �
 ## Estrutura
 
 ```
-ff-url-hook/
+tab-exporter/
 ├── extension/
 │   ├── manifest.json
-│   └── background.js
+│   ├── background.js       ← cópia de URL + dispatch de download
+│   ├── popup.html          ← menu com as duas opções
+│   ├── popup.js
+│   └── icons/
+│       └── download.svg    ← ícone (tema Newaita)
 └── native-host/
-    ├── ff_url_hook.py      ← bridge Native Messaging
-    ├── ff_url_hook.json    ← manifest do host
+    ├── tab_exporter.py     ← bridge Native Messaging
+    ├── tab_exporter.json   ← manifest do host
     ├── url-detector.sh     ← filtra e despacha
+    ├── video-down.sh       ← download via yt-dlp (fila, dedup, limites)
     └── install.sh          ← instalador
 ```
 
@@ -60,7 +80,7 @@ ff-url-hook/
 
 - Firefox 140+
 - Python 3.6+
-- [`video-down`](https://github.com/sistematico/video-down) instalado em `~/.local/bin/video-down`
+- `yt-dlp` em `~/.local/bin/yt-dlp` (usado pelo `video-down.sh`)
 - `web-ext` para assinar a extensão (`pnpm add --global web-ext`)
 - Arch Linux / qualquer distro Linux com `bash`
 
@@ -71,8 +91,8 @@ ff-url-hook/
 ### 1. Clone o repositório
 
 ```bash
-git clone https://github.com/sistematico/ff-url-hook.git
-cd ff-url-hook
+git clone https://github.com/sistematico/tab-exporter.git
+cd tab-exporter
 ```
 
 ### 2. Gere as credenciais da AMO
@@ -104,26 +124,23 @@ chmod +x install.sh
 
 O script vai:
 
-| Passo | O que faz                                                                 |
-| ----- | ------------------------------------------------------------------------- |
-| 1     | Instala `ff_url_hook.py` e `url-detector.sh` em `~/.local/bin/`           |
-| 2     | Instala o manifest do native host em `~/.mozilla/native-messaging-hosts/` |
-| 3     | Assina a extensão via AMO com `--channel=unlisted`                        |
-| 4     | Gera `dist/ff_url_hook-1.0.0.xpi` assinado                                |
+| Passo | O que faz                                                                    |
+| ----- | ---------------------------------------------------------------------------- |
+| 1     | Instala `tab_exporter.py` e `url-detector.sh` em `~/.local/bin/`             |
+| 2     | Instala o manifest do native host em `~/.mozilla/native-messaging-hosts/`    |
+| 3     | Instala `video-down.sh` em `~/.local/bin/` (se ainda não existir)            |
+| 4     | Remove restos da versão antiga (ff-url-hook)                                 |
+| 5     | Assina a extensão via AMO com `--channel=unlisted` e gera o `.xpi` em `dist/`|
 
-### 5. Certifique-se que o video-down está disponível
+> Se `~/.local/bin/video-down.sh` já existir (ex: symlink dos seus dotfiles), o instalador **não** sobrescreve.
 
-```bash
-install -Dm755 /caminho/do/video-down ~/.local/bin/video-down
-```
-
-### 6. Instale a extensão no Firefox
+### 5. Instale a extensão no Firefox
 
 ```
 about:addons → ⚙ (ícone de engrenagem) → Instalar extensão de arquivo
 ```
 
-Selecione o arquivo `dist/ff_url_hook-1.0.0.xpi`.
+Selecione o `.xpi` gerado em `dist/`.
 
 ---
 
@@ -200,7 +217,7 @@ is_vimeo_video() {
 A variável `VIDEO_DOWN` no topo do `url-detector.sh` define o binário chamado:
 
 ```bash
-VIDEO_DOWN="${HOME}/.local/bin/video-down"
+VIDEO_DOWN="${HOME}/.local/bin/video-down.sh"
 ```
 
 Aponte para qualquer script que aceite uma URL como `$1`.
@@ -220,14 +237,29 @@ Aponte para qualquer script que aceite uma URL como `$1`.
 
 Para uso pessoal ou distribuição própria, escolha **"Faça você mesmo"** — é o que o `install.sh` faz via `--channel=unlisted`.
 
-### Submeter pelo site da AMO
+### Atualizar uma versão já publicada
 
-1. Acesse [addons.mozilla.org/developers](https://addons.mozilla.org/en-US/developers/)
-2. Clique em **Submit a New Add-on**
-3. Escolha **"Faça você mesmo"** para distribuição própria
-4. Faça upload do `.zip` gerado por `web-ext build`
-5. Baixe o `.xpi` assinado do Developer Hub
-6. Instale no Firefox via `about:addons`
+A AMO identifica o add-on pelo **ID gecko** (`tab-exporter@sistematico`), não pelo nome. Para publicar uma atualização:
+
+1. Incremente o `version` no `extension/manifest.json` — a AMO rejeita versão igual ou menor à última enviada.
+2. Assine novamente (mesmo comando da primeira vez):
+
+```bash
+web-ext sign \
+  --source-dir extension \
+  --artifacts-dir dist \
+  --api-key=$AMO_JWT_ISSUER \
+  --api-secret=$AMO_JWT_SECRET \
+  --channel=unlisted
+```
+
+A AMO reconhece o ID, registra a nova versão no Developer Hub e devolve o novo `.xpi` assinado. Alternativa sem CLI: [Developer Hub](https://addons.mozilla.org/en-US/developers/) → seu add-on → **Upload New Version**.
+
+3. Reinstale o `.xpi` no Firefox (`about:addons` → ⚙ → Instalar extensão de arquivo). Ele substitui a versão anterior mantendo as configurações.
+
+> **Nota:** no canal `unlisted` o Firefox não atualiza sozinho — auto-update exigiria hospedar um `update_url` com manifest de updates. No canal `listed` (loja pública) o Firefox atualiza automaticamente, mas cada versão passa por revisão da Mozilla.
+
+> **Nota sobre o rename:** como o ID mudou de `ff-url-hook@sistematico` para `tab-exporter@sistematico`, a AMO trata esta extensão como um add-on **novo** — a primeira assinatura cria uma entrada nova no Developer Hub, sem relação com o ff-url-hook antigo.
 
 ### Declaração de coleta de dados (`data_collection_permissions`)
 
@@ -236,19 +268,13 @@ Desde novembro de 2025, a Mozilla exige que toda nova extensão declare explicit
 ```json
 "browser_specific_settings": {
   "gecko": {
-    "id": "ff-url-hook@sistematico",
+    "id": "tab-exporter@sistematico",
     "strict_min_version": "140.0",
     "data_collection_permissions": {
       "required": ["none"]
     }
   }
 }
-```
-
-Sem essa declaração, o envio para a AMO é rejeitado com o erro:
-
-```
-The "data_collection_permissions" property is missing
 ```
 
 ---

@@ -59,6 +59,7 @@ Assim você pode desativar tudo, ou desativar só o download mantendo a cópia a
 
 ```
 tab-exporter/
+├── release.sh              ← bumpa versão + assina na AMO
 ├── extension/
 │   ├── manifest.json
 │   ├── background.js       ← cópia de URL + dispatch de download
@@ -239,10 +240,28 @@ Para uso pessoal ou distribuição própria, escolha **"Faça você mesmo"** —
 
 ### Atualizar uma versão já publicada
 
-A AMO identifica o add-on pelo **ID gecko** (`tab-exporter@sistematico`), não pelo nome. Para publicar uma atualização:
+A AMO identifica o add-on pelo **ID gecko** (`tab-exporter@sistematico`), não pelo nome.
 
-1. Incremente o `version` no `extension/manifest.json` — a AMO rejeita versão igual ou menor à última enviada.
-2. Assine novamente (mesmo comando da primeira vez):
+O jeito mais fácil é usar o script de release na raiz do repositório, que bumpa a versão no `manifest.json` e assina na AMO em um passo só:
+
+```bash
+./release.sh            # bump patch  (2.0.1 → 2.0.2)
+./release.sh minor      # bump minor  (2.0.1 → 2.1.0)
+./release.sh major      # bump major  (2.0.1 → 3.0.0)
+./release.sh 2.5.0      # versão explícita
+./release.sh --no-bump  # assina a versão atual do manifest.json
+```
+
+Requer `web-ext` e as variáveis `AMO_JWT_ISSUER` / `AMO_JWT_SECRET` exportadas. Ao final, o `.xpi` assinado estará em `dist/` — reinstale no Firefox (`about:addons` → ⚙ → Instalar extensão de arquivo); ele substitui a versão anterior mantendo as configurações. Depois, commite o bump:
+
+```bash
+git add extension/manifest.json && git commit -m "chore: release vX.Y.Z"
+```
+
+Manualmente, o processo equivalente é:
+
+1. Incrementar o `version` no `extension/manifest.json` — a AMO rejeita versão **igual ou menor** à última enviada (o erro `"This upload has already been submitted."` significa que aquele pacote/versão já foi enviado; bumpe a versão e assine de novo).
+2. Assinar com o mesmo comando da primeira vez:
 
 ```bash
 web-ext sign \
@@ -255,7 +274,7 @@ web-ext sign \
 
 A AMO reconhece o ID, registra a nova versão no Developer Hub e devolve o novo `.xpi` assinado. Alternativa sem CLI: [Developer Hub](https://addons.mozilla.org/en-US/developers/) → seu add-on → **Upload New Version**.
 
-3. Reinstale o `.xpi` no Firefox (`about:addons` → ⚙ → Instalar extensão de arquivo). Ele substitui a versão anterior mantendo as configurações.
+> Não é preciso rodar `web-ext build` antes — o `sign` já empacota a partir de `--source-dir`.
 
 > **Nota:** no canal `unlisted` o Firefox não atualiza sozinho — auto-update exigiria hospedar um `update_url` com manifest de updates. No canal `listed` (loja pública) o Firefox atualiza automaticamente, mas cada versão passa por revisão da Mozilla.
 
